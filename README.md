@@ -6,6 +6,8 @@ Itineris is a desktop app for Linux. Pick a starting point and a distance or dur
 Free, no account, no subscription. Powered by OpenStreetMap data.
 
 ---
+<img width="1920" height="1040" alt="image" src="https://github.com/user-attachments/assets/52aac925-af64-4666-b92b-3a118e5f0e35" />
+
 
 ## Features
 

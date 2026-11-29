@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Itineris</title>
+    <script>
+      // Thème appliqué avant l'affichage pour éviter un flash.
+      try {
+        const saved = JSON.parse(localStorage.getItem("itineris.settings.v1") || "{}").theme;
+        document.documentElement.dataset.theme =
+          saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      } catch {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
+    <link rel="stylesheet" href="vendor/leaflet.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="vendor/leaflet.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <div id="map" aria-label="Carte"></div>
+
+    <!-- ============================================================ Panneau latéral -->
+    <aside id="sidebar" class="glass">
+      <header class="brand">
+        <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+          <rect width="40" height="40" rx="11" class="logo-bg" />
+          <path class="logo-loop" d="M13 27c-3.5-2.5-4.5-7.5-1.6-11.2 3.2-4.1 9.6-4.6 13.5-1 3.3 3 3.4 8.2.3 11.3-2.6 2.6-6.8 2.9-9.6.6" />
+          <circle class="logo-dot" cx="13" cy="27" r="3.2" />
+        </svg>
+        <div class="brand-text">
+          <h1>Itineris</h1>
+        </div>
+        <button id="theme-toggle" class="icon-btn" title="Thème clair / sombre" aria-label="Changer de thème">
+          <svg viewBox="0 0 24 24" class="i-moon"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+          <svg viewBox="0 0 24 24" class="i-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+        </button>
+      </header>
+
+      <nav class="tabs" role="tablist">
+        <button role="tab" id="tab-create" aria-selected="true" aria-controls="panel-create">Créer</button>
+        <button role="tab" id="tab-saved" aria-selected="false" aria-controls="panel-saved">
+          Mes parcours <span id="saved-count" class="count"></span>
+        </button>
+      </nav>
+
+      <!-- ------------------------------------------------ Créer -->
+      <section id="panel-create" class="tab-panel" role="tabpanel" aria-labelledby="tab-create">
+        <div class="field">
+          <label class="label" for="query">Départ</label>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" class="search-icon"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input
+              id="query"
+              type="text"
+              placeholder="Adresse, parc, lieu…"
+              autocomplete="off"
+              spellcheck="false"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="suggestions"
+            />
+            <button id="locate" class="icon-btn ghost" title="Utiliser ma position" aria-label="Utiliser ma position">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="7.5" /></svg>
+            </button>
+          </div>
+          <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+          <div id="start-card" class="start-card" hidden>
+            <div class="start-line">
+              <span id="start-label" class="start-label"></span>
+            </div>
+            <div id="weather" class="weather"></div>
+          </div>
+          <p id="start-hint" class="hint">…ou clique directement sur la carte.</p>
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <span class="label" id="goal-label">Objectif</span>
+            <div class="segmented small" id="goal-mode" role="group" aria-labelledby="goal-label">
+              <button data-value="distance">Distance</button>
+              <button data-value="duration">Durée</button>
+            </div>
+          </div>
+          <div class="goal" id="goal-distance">
+            <output id="dist-out" class="big-value" for="dist"></output>
+            <input type="range" id="dist" min="2" max="42" step="0.5" aria-label="Distance en kilomètres" />
+            <div class="presets" id="dist-presets">
+              <button data-v="5">5 km</button><button data-v="10">10 km</button><button data-v="15">15 km</button><button data-v="21.1">Semi</button><button data-v="30">30 km</button>
+            </div>
+          </div>
+          <div class="goal" id="goal-duration" hidden>
+            <output id="dur-out" class="big-value" for="dur"></output>
+            <input type="range" id="dur" min="10" max="240" step="5" aria-label="Durée en minutes" />
+            <div class="presets" id="dur-presets">
+              <button data-v="30">30 min</button><button data-v="45">45 min</button><button data-v="60">1 h</button><button data-v="90">1 h 30</button><button data-v="120">2 h</button>
+            </div>
+          </div>
+          <div class="pace-row">
+            <label for="pace">Allure</label>
+            <input id="pace" class="pace-input" inputmode="numeric" maxlength="5" />
+            <span class="unit">/km</span>
+            <span id="goal-hint" class="goal-hint"></span>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label" id="relief-label">Relief</span>
+          <div class="segmented" id="relief" role="group" aria-labelledby="relief-label">
+            <button data-value="flat">Plat</button>
+            <button data-value="rolling">Modéré</button>
+            <button data-value="hilly">Vallonné</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label" id="prefs-label">Ambiance</span>
+          <div class="chips" id="prefs" role="group" aria-labelledby="prefs-label">
+            <button data-pref="forest" title="Privilégie parcs, bois et espaces verts">Nature</button>
+            <button data-pref="river" title="Privilégie les berges, lacs et canaux">Bord de l'eau</button>
+            <button data-pref="quiet" title="Évite les axes bruyants">Calme</button>
+            <button data-pref="trails" title="Privilégie chemins et sentiers plutôt que le bitume">Sentiers</button>
+            <button data-pref="nosteps" title="Évite les escaliers">Sans escaliers</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label" id="dir-label">Direction</span>
+          <div class="segmented compass" id="direction" role="group" aria-labelledby="dir-label">
+            <button data-value="auto" title="Toutes directions">Auto</button>
+            <button data-value="0" title="Vers le nord">N</button>
+            <button data-value="90" title="Vers l'est">E</button>
+            <button data-value="180" title="Vers le sud">S</button>
+            <button data-value="270" title="Vers l'ouest">O</button>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="generate" class="primary" disabled>
+            <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" /></svg>
+            <span>Générer les boucles</span>
+            <kbd>G</kbd>
+          </button>
+          <button id="reroll" class="secondary icon-btn" disabled title="Autres propositions (R)" aria-label="Autres propositions">
+            <svg viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.2.8 4.3 2.4l2.4 3.4c1.1 1.6 2.3 2.4 4.3 2.4H21M3 17h3.5c1.4 0 2.4-.4 3.2-1.2M14.3 8.2c.8-.8 1.8-1.2 3.2-1.2H21M18 4l3 3-3 3M18 14l3 3-3 3" /></svg>
+          </button>
+        </div>
+        <div id="progress" class="progress" hidden><div class="bar"></div></div>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <ol id="results" class="results" aria-label="Boucles proposées"></ol>
+
+        <p class="tip-line">
+          <kbd>Clic droit</kbd> sur la carte : partir d'ici ou éviter une zone
+        </p>
+      </section>
+
+      <!-- ------------------------------------------------ Mes parcours -->
+      <section id="panel-saved" class="tab-panel" role="tabpanel" aria-labelledby="tab-saved" hidden>
+        <ol id="saved-list" class="results" aria-label="Parcours enregistrés"></ol>
+        <div id="saved-empty" class="empty-state">
+          <svg class="empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z" /></svg>
+          <p><strong>Aucun parcours enregistré</strong></p>
+          <p>Génère une boucle puis clique sur « Enregistrer » pour la retrouver ici.</p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ============================================================ Commandes de la carte -->
+    <div id="map-tools" class="glass map-tools">
+      <div class="segmented small" id="basemaps" role="group" aria-label="Fond de carte"></div>
+    </div>
+
+    <!-- ============================================================ Accueil -->
+    <div id="welcome" class="welcome glass" hidden>
+      <svg class="welcome-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" /></svg>
+      <h2>Où commence ta course ?</h2>
+      <p>Cherche un lieu ou clique sur la carte, choisis une distance : Itineris dessine plusieurs boucles qui reviennent au départ.</p>
+    </div>
+
+    <!-- ============================================================ Détail du parcours -->
+    <section id="details" class="details glass" hidden aria-label="Détail du parcours">
+      <header class="details-head">
+        <span id="d-key" class="loop-key"></span>
+        <input id="d-name" class="name-input" aria-label="Nom du parcours" spellcheck="false" />
+        <div id="d-badges" class="badges"></div>
+        <div class="spacer"></div>
+        <button id="d-undo" class="ghost small" hidden title="Annuler la dernière modification (Ctrl+Z)" aria-label="Annuler la dernière modification">
+          <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg><span class="btn-label">Annuler</span>
+        </button>
+        <button id="d-water" class="ghost small" aria-pressed="false" title="Afficher les points d'eau et toilettes le long du parcours" aria-label="Points d'eau et toilettes"><svg viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" /></svg><span class="btn-label">Points d'eau</span></button>
+        <button id="d-save" class="ghost small" title="Enregistrer dans Mes parcours (S)" aria-label="Enregistrer dans Mes parcours">
+          <svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z" /></svg><span class="btn-label">Enregistrer</span>
+        </button>
+        <button id="d-export" class="primary small" title="Exporter pour ta montre ou Strava (E)">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>GPX
+        </button>
+        <button id="d-collapse" class="icon-btn ghost" title="Réduire / agrandir" aria-label="Réduire le panneau" aria-expanded="true">
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      </header>
+      <div class="details-body">
+        <div id="d-stats" class="stats"></div>
+        <div class="chart-col">
+          <div class="col-title">Profil altimétrique</div>
+          <div id="chart"></div>
+        </div>
+        <div class="side-col">
+          <div class="mini-tabs" role="tablist">
+            <button role="tab" id="st-terrain" aria-selected="true">Terrain</button>
+            <button role="tab" id="st-splits" aria-selected="false">Par km</button>
+            <button role="tab" id="st-water" aria-selected="false" hidden>Ravitaillement</button>
+          </div>
+          <div id="terrain-view" class="side-view"></div>
+          <div id="splits-view" class="side-view" hidden></div>
+          <div id="water-view" class="side-view" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="ctx-menu" class="ctx-menu glass" role="menu" hidden></div>
+    <div id="viz-tip" class="viz-tip" hidden></div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </body>
+</html>
